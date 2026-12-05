@@ -16,10 +16,26 @@ const FIELDS = [
   { key: "dependents", label: "Dependents", hint: "Optional", step: 1, int: true, optional: true },
 ];
 
-const EXAMPLE = {
-  age: "42", monthly_income: "5400", revolving_utilization: "0.35", debt_ratio: "0.3",
-  open_credit_lines: "8", real_estate_loans: "1", late_30_59: "0", late_60_89: "0", late_90: "0", dependents: "2",
-};
+const rnd = (min, max) => min + Math.random() * (max - min);
+const int = (min, max) => String(Math.round(rnd(min, max)));
+const dec = (min, max, d = 2) => rnd(min, max).toFixed(d);
+// ~70% clean borrowers, ~30% risky ones, so both decisions show up
+function randomExample() {
+  const risky = Math.random() < 0.3;
+  const late = (p) => (risky && Math.random() < p ? int(1, 4) : "0");
+  return {
+    age: int(21, 75),
+    monthly_income: int(1500, 12000),
+    revolving_utilization: risky ? dec(0.6, 1.2) : dec(0.01, 0.5),
+    debt_ratio: risky ? dec(0.5, 1.5) : dec(0.05, 0.4),
+    open_credit_lines: int(1, 15),
+    real_estate_loans: int(0, 3),
+    late_30_59: late(0.7),
+    late_60_89: late(0.5),
+    late_90: late(0.5),
+    dependents: int(0, 4),
+  };
+}
 
 const Arrow = (
   <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -48,48 +64,36 @@ function useCountUp(target, ms = 800) {
 }
 
 /* ---------------- Hero ---------------- */
-function Face({ pd, threshold, tone }) {
-  // k: 1 = far below threshold (smile), 0 = at threshold (flat), -1 = well above (frown)
-  const k = pd == null || !threshold ? 0 : Math.max(-1, Math.min(1, 1 - pd / threshold));
-  const mouth = `M64 128Q100 ${(128 + k * 36).toFixed(1)} 136 128`;
-  const open = `M62 124Q100 ${(124 + k * 58).toFixed(1)} 138 124Z`;
-  const brow = k < -0.15 ? Math.min(1, -k) * 9 : 0;
+function scallop() {
+  // wavy rosette outline for the grade badge
+  const pts = [], n = 120, R = 58, r = 4.5, lobes = 12;
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * Math.PI * 2, rad = R + r * Math.cos(lobes * t);
+    pts.push(`${i ? "L" : "M"}${(64 + rad * Math.cos(t)).toFixed(1)} ${(64 + rad * Math.sin(t)).toFixed(1)}`);
+  }
+  return pts.join("") + "Z";
+}
+const SCALLOP = scallop();
+
+function gradeOf(pd, thr) {
+  const x = pd / thr;
+  return x < 0.35 ? "A" : x < 0.65 ? "B" : x < 1 ? "C" : x < 1.6 ? "D" : "F";
+}
+
+function Gauge({ pd, threshold, tone, scale }) {
   const idle = pd == null;
+  const score = idle ? null : Math.round(100 * (1 - Math.min(1, pd / scale)));
+  const grade = idle || !threshold ? "–" : gradeOf(pd, threshold);
   return (
-    <svg className={`face ${idle ? "idle" : tone}`} viewBox="0 0 200 212" role="img"
-      aria-label={idle ? "No score yet" : tone === "ok" ? "Low risk" : "High risk"}>
-      <defs>
-        <radialGradient id="f-grad" cx="36%" cy="28%" r="80%">
-          <stop offset="0" className="s1" />
-          <stop offset="0.55" className="s2" />
-          <stop offset="1" className="s3" />
-        </radialGradient>
-        <radialGradient id="f-shine" cx="50%" cy="50%" r="50%">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.7" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <ellipse cx="100" cy="198" rx="54" ry="7" className="f-shadow" />
-      <circle cx="100" cy="100" r="88" fill="url(#f-grad)" />
-      <circle cx="100" cy="100" r="87" className="f-rim" />
-      <ellipse cx="68" cy="52" rx="40" ry="24" transform="rotate(-24 68 52)" fill="url(#f-shine)" />
-      {k > 0.2 && <><circle cx="46" cy="118" r="13" className="f-cheek" /><circle cx="154" cy="118" r="13" className="f-cheek" /></>}
-      <g className="f-eyes">
-        <ellipse cx="72" cy="88" rx="9" ry="12" className="f-ink" />
-        <ellipse cx="128" cy="88" rx="9" ry="12" className="f-ink" />
-        <circle cx="75" cy="83" r="3.2" fill="#fff" />
-        <circle cx="131" cy="83" r="3.2" fill="#fff" />
-      </g>
-      {brow > 0 && (
-        <>
-          <path d={`M52 ${62 - brow / 2}L90 ${62 + brow}`} className="f-brow" />
-          <path d={`M148 ${62 - brow / 2}L110 ${62 + brow}`} className="f-brow" />
-        </>
-      )}
-      {k > 0.35 && <path d={open} className="f-open" />}
-      <path className="f-mouth" style={{ d: `path("${mouth}")` }} d={mouth} />
-      {k < -0.5 && <path d="M160 52c9 13 14 21 14 28a14 14 0 0 1-28 0c0-7 5-15 14-28Z" className="f-sweat" />}
-    </svg>
+    <div className={`gauge ${tone}`}>
+      <div className="g-score"><b>{idle ? "–" : score}</b><span>%</span></div>
+      <div className="g-bar"><i style={{ left: `${idle ? 0 : score}%` }} /></div>
+      <div className="g-cap"><span>Higher score means lower default risk.</span></div>
+      <div className="g-grade" role="img" aria-label={`Grade ${grade}`}>
+        <svg viewBox="0 0 128 128" aria-hidden="true"><path d={SCALLOP} /></svg>
+        <em>{grade}</em><small>Your Grade</small>
+      </div>
+    </div>
   );
 }
 
@@ -103,26 +107,19 @@ function ResultCard({ result, info, busy }) {
     <aside className="result" aria-label="Latest score">
       <div className={`stage ${tone}`}>
         <div className="stage-top">
-          <span>Probability of default</span>
+          <span>Credit score</span>
           <span className="result-ver">{info ? info.version : "offline"}</span>
         </div>
-        <Face pd={pd} threshold={threshold} tone={tone} />
+        <Gauge pd={pd} threshold={threshold} tone={tone} scale={scale} />
       </div>
       <div className="result-body">
-        <p className="result-num" aria-live="polite">
-          {busy ? <span className="dim">Scoring…</span> : pd == null ? <span className="dim">–.–%</span> : <Num text={pct(shown, 2)} />}
-        </p>
-        <div className="meter" role="img" aria-label={threshold != null ? `Reject threshold ${pct(threshold, 0)}` : "Threshold unknown"}>
-          <i className={`meter-fill ${tone}`} style={{ width: `${Math.min(100, ((pd ?? 0) / scale) * 100)}%` }} />
-          {threshold != null && <b className="meter-tick" style={{ left: `${(threshold / scale) * 100}%` }} />}
-        </div>
         <div className="result-foot">
-          {result ? (
+          {busy ? <span className="result-hint">Scoring…</span> : result ? (
             <span className={`verdict ${tone}`}>{result.decision === "approve" ? "Approved" : "Rejected"}</span>
           ) : (
             <span className="result-hint">Submit an application to see a decision</span>
           )}
-          {threshold != null && <span className="result-meta">Reject at ≥ {pct(threshold, 0)}</span>}
+          {pd != null && threshold != null && <span className="result-meta" aria-live="polite">PD {pct(shown, 2)} · reject at ≥ {pct(threshold, 0)}</span>}
         </div>
       </div>
     </aside>
@@ -176,7 +173,7 @@ function ScoreForm({ onResult, onBusy }) {
           <h2 id="form-h">New application</h2>
           <p className="sub">Income and dependents are optional</p>
         </div>
-        <button type="button" className="chip-btn" onClick={() => setVals(EXAMPLE)}>Fill example</button>
+        <button type="button" className="chip-btn" onClick={() => setVals(randomExample())}>Fill example</button>
       </header>
       <form onSubmit={submit} noValidate>
         <div className="fields">

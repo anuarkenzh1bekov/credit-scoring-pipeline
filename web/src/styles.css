@@ -63,22 +63,22 @@ button, input { font: inherit; color: inherit; }
 .result-hint, .result-meta { font-size: 14px; color: var(--muted); }
 .verdict { padding: 4px 12px; border-radius: 8px; font-weight: 500; font-size: 14px; }
 .verdict.ok { background: var(--ok-bg); color: var(--ok-ink); } .verdict.bad { background: var(--bad-bg); color: var(--bad-ink); }
-.face { display: block; width: 184px; height: auto; margin: 8px auto 0; overflow: visible; --a: #fff1b8; --b: #ffcf3f; --c: #e8941a; }
-.face.ok { --a: #fff1b8; --b: #ffcf3f; --c: #e8941a; }
-.face.bad { --a: #ffd9cc; --b: #ff7d62; --c: #c93a28; }
-.face.idle { --a: #fff6d6; --b: #f3dd8c; --c: #cfae4a; }
-.s1 { stop-color: var(--a); } .s2 { stop-color: var(--b); } .s3 { stop-color: var(--c); }
-.f-shadow { fill: rgba(40, 20, 0, 0.18); }
-.f-rim { fill: none; stroke: rgba(0, 0, 0, 0.12); stroke-width: 2; }
-.f-cheek { fill: #ff7a6b; opacity: 0.35; }
-.f-ink { fill: #2a1708; }
-.face.bad .f-ink { fill: #2a0d08; }
-.f-mouth, .f-brow { fill: none; stroke: #2a1708; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
-.f-mouth { transition: d 0.5s cubic-bezier(0.34, 1.4, 0.5, 1); }
-.f-open { fill: #5a1e12; stroke: #2a1708; stroke-width: 5; stroke-linejoin: round; }
-.f-sweat { fill: #8fd3ff; stroke: rgba(0, 60, 110, 0.35); stroke-width: 2; }
-.f-eyes { transform-box: fill-box; transform-origin: center; animation: blink 5s infinite; }
-@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
+.gauge { display: grid; gap: 18px; padding: 12px 8px 4px; }
+.g-score { display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.g-score b { font-size: clamp(56px, 7vw, 84px); font-weight: 400; letter-spacing: -0.04em; line-height: 1; color: var(--ink); }
+.g-score span { font-size: 22px; color: var(--muted); }
+.g-bar { position: relative; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #f0523a, #f7a23b 40%, #e8d44a 65%, #4fcf6a); }
+.g-bar i { position: absolute; top: 14px; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top: 10px solid var(--ink); transition: left 0.6s var(--ease); }
+.g-cap { display: grid; gap: 2px; font-size: 13px; color: var(--muted); }
+.g-cap strong { font-size: 14px; font-weight: 600; color: var(--ink); }
+.g-grade { position: relative; display: grid; place-items: center; width: 128px; height: 128px; margin: 4px auto 0; }
+.g-grade svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.g-grade path { fill: none; stroke-width: 2; }
+.g-grade em { font-style: normal; font-size: 48px; margin-top: -14px; font-weight: 500; line-height: 1; }
+.g-grade small { position: absolute; bottom: 24px; font-size: 11px; color: var(--muted); }
+.gauge.ok .g-grade path, .gauge.ok em { stroke: #5fd08a; color: #2f9f5c; }
+.gauge.bad .g-grade path, .gauge.bad em { stroke: #ee7a64; color: #c93a28; }
+.gauge.idle .g-grade path { stroke: #cfd2cc; } .gauge.idle em { color: var(--faint); }
 
 /* score page */
 .overlap { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 24px; align-items: start; }
@@ -167,3 +167,4 @@ main { animation: rise 0.3s var(--ease) both; }
   .card { padding: 16px; }
   .hero { padding: 40px 20px; }
 }
+.result-label { font-size: 14px; color: var(--muted); margin-bottom: 8px; }

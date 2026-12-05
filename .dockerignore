@@ -1,0 +1,8 @@
+data/
+notebooks/
+scripts/
+web/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.git/
