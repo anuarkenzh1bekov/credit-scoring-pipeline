@@ -23,8 +23,11 @@ async function request(path, options) {
 }
 
 export const getModelInfo = () => request("/model/info");
-export const getApplications = (decision) =>
-  request(`/applications?limit=50${decision ? `&decision=${decision}` : ""}`);
+export const getApplications = (source) =>
+  request(`/applications?limit=50${source ? `&source=${source}` : ""}`);
 export const score = (payload) =>
   request("/score", { method: "POST", body: JSON.stringify(payload) });
-export const getStats = () => request("/stats");
+export const getStats = (source) =>
+  request(`/stats${source ? `?source=${source}` : ""}`);
+export const getMonitoring = () => request("/monitoring");
+export const getPsi = () => request("/monitoring/psi");

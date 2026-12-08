@@ -1,6 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
-import { getApplications, getModelInfo, getStats, score } from "./api.js";
+import { getApplications, getModelInfo, getMonitoring, getPsi, getStats, score } from "./api.js";
 
+const pageOf = () => (location.hash === "#/decisions" ? "decisions" : location.hash === "#/monitoring" ? "monitoring" : "score");
 const pct = (v, d = 1) => `${(v * 100).toFixed(d)}%`;
 
 const FIELDS = [
@@ -198,17 +199,13 @@ function ScoreForm({ onResult, onBusy }) {
 }
 
 /* ---------------- Stat tiles + black model card ---------------- */
-function Tiles({ apps }) {
-  const s = useMemo(() => {
-    if (!apps?.length) return null;
-    const approved = apps.filter((a) => a.decision === "approve").length;
-    return { n: apps.length, approved, rejected: apps.length - approved, avg: apps.reduce((t, a) => t + a.probability_of_default, 0) / apps.length };
-  }, [apps]);
+function Tiles({ stats, loading }) {
+  const s = stats && stats.total > 0 ? stats : null;
   const tiles = [
-    ["Scored", s ? String(s.n) : "–", "applications"],
-    ["Approved", s ? String(s.approved) : "–", s ? pct(s.approved / s.n, 0) + " of scored" : ""],
-    ["Rejected", s ? String(s.rejected) : "–", s ? pct(s.rejected / s.n, 0) + " of scored" : ""],
-    ["Average PD", s ? pct(s.avg, 2) : "–", "most recent 50"],
+    ["Scored", s ? s.total.toLocaleString() : "–", "applications"],
+    ["Approved", s ? s.approved.toLocaleString() : "–", s ? pct(s.approved / s.total, 0) + " of scored" : ""],
+    ["Rejected", s ? s.rejected.toLocaleString() : "–", s ? pct(s.rejected / s.total, 0) + " of scored" : ""],
+    ["Average PD", s && s.avg_probability != null ? pct(s.avg_probability, 2) : "–", s ? "all applications" : ""],
   ];
   return (
     <div className="tiles">
@@ -216,7 +213,7 @@ function Tiles({ apps }) {
         <div className="tile" key={label}>
           <span className="tile-label">{label}</span>
           <strong className="tile-num"><Num text={value} /></strong>
-          <span className="tile-note">{note || (apps ? "Score one to start" : "Loading…")}</span>
+          <span className="tile-note">{note || (loading ? "Loading…" : "No applications yet")}</span>
         </div>
       ))}
     </div>
@@ -253,7 +250,17 @@ function ModelCard({ info, error }) {
 /* ---------------- Dashboard ---------------- */
 const fmtTime = (iso) => new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z").toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-function Dashboard({ apps, stats, threshold }) {
+function SourceSwitch({ source, setSource }) {
+  return (
+    <div className="tabs" role="group" aria-label="Application source">
+      {[["web", "Web"], ["batch", "Batch"]].map(([k, l]) => (
+        <button key={k} aria-pressed={source === k} onClick={() => setSource(k)}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
+function Dashboard({ apps, stats, threshold, source, setSource }) {
   const [tab, setTab] = useState("all");
   const [hover, setHover] = useState(null);
   const rows = useMemo(() => (apps ?? []).filter((a) => tab === "all" || a.decision === tab), [apps, tab]);
@@ -265,16 +272,19 @@ function Dashboard({ apps, stats, threshold }) {
     <section className="history" id="dashboard" aria-labelledby="dash-h">
       <div className="history-head">
         <h2 id="dash-h">Recent decisions</h2>
-        <div className="tabs" role="group" aria-label="Filter by decision">
+        <div className="head-tools">
+          <SourceSwitch source={source} setSource={setSource} />
+          <div className="tabs" role="group" aria-label="Filter by decision">
           {[["all", "All"], ["approve", "Approved"], ["reject", "Rejected"]].map(([k, l]) => (
             <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>
           ))}
+          </div>
         </div>
       </div>
 
       <div className="card history-card">
         {apps == null && <p className="state">Loading applications…</p>}
-        {apps?.length === 0 && <p className="state">No applications yet</p>}
+        {apps?.length === 0 && <p className="state">No {source} applications yet</p>}
         {apps?.length > 0 && (
           <>
             <div className="chart-head">
@@ -337,6 +347,173 @@ function Dashboard({ apps, stats, threshold }) {
   );
 }
 
+/* ---------------- Monitoring ---------------- */
+const shortDay = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+function LineChart({ days, series, domain, fmt, refs = [], label }) {
+  const [hover, setHover] = useState(null);
+  const W = 640, H = 240, L = 44, R = 16, T = 16, B = 28;
+  const [lo, hi] = domain;
+  const n = days.length;
+  const x = (i) => (n === 1 ? (L + W - R) / 2 : L + (i / (n - 1)) * (W - L - R));
+  const y = (v) => T + (1 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (H - T - B);
+  const ticks = [0, 0.5, 1].map((t) => lo + t * (hi - lo));
+  const step = Math.max(1, Math.ceil(n / 7));
+  return (
+    <div className="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} onMouseLeave={() => setHover(null)}>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className="grid" />
+            <text x={L - 8} y={y(t) + 4} textAnchor="end" className="axis">{fmt(t)}</text>
+          </g>
+        ))}
+        {refs.map((r) => (
+          <g key={r.label}>
+            <line x1={L} x2={W - R} y1={y(r.value)} y2={y(r.value)} className="ref" />
+            <text x={W - R} y={y(r.value) - 4} textAnchor="end" className="axis">{r.label}</text>
+          </g>
+        ))}
+        {days.map((d, i) => i % step === 0 && (
+          <text key={d} x={x(i)} y={H - 8} textAnchor="middle" className="axis">{shortDay(d)}</text>
+        ))}
+        {hover != null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} className="cursor" />}
+        {series.map((s) => {
+          const pts = s.values.map((v, i) => (v == null ? null : [x(i), y(v)]));
+          const path = pts.reduce((acc, p, i) => (p ? acc + `${pts[i - 1] ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}` : acc), "");
+          return (
+            <g key={s.name} style={{ color: s.color }}>
+              <path d={path} className="line" />
+              {pts.map((p, i) => p && <circle key={i} cx={p[0]} cy={p[1]} r={hover === i ? 5 : 3} className="dot" />)}
+            </g>
+          );
+        })}
+        {days.map((d, i) => (
+          <rect key={d} x={x(i) - (W - L - R) / Math.max(1, n - 1) / 2} y={T} width={(W - L - R) / Math.max(1, n - 1)} height={H - T - B}
+            fill="transparent" onMouseEnter={() => setHover(i)} />
+        ))}
+      </svg>
+      <div className="legend">
+        {series.map((s) => (
+          <span key={s.name}>
+            <i style={{ background: s.color }} />{s.name}
+            {hover != null && <b>{s.values[hover] == null ? "–" : fmt(s.values[hover])}</b>}
+          </span>
+        ))}
+        {hover != null && <span className="legend-day">{shortDay(days[hover])}</span>}
+      </div>
+    </div>
+  );
+}
+
+const PSI_COLOR = { stable: "ok", warning: "warn", alert: "bad" };
+
+function MonitoringPage() {
+  const [mon, setMon] = useState(null);
+  const [psi, setPsi] = useState(null);
+  const [err, setErr] = useState(null);
+
+  useEffect(() => {
+    Promise.all([getMonitoring(), getPsi()])
+      .then(([m, p]) => { setMon(m); setPsi(p); })
+      .catch((e) => setErr(e.message));
+  }, []);
+
+  if (err) return <div className="card"><p className="state">Can’t load monitoring. {err}</p></div>;
+  if (!mon || !psi) return <div className="card"><p className="state">Loading monitoring…</p></div>;
+  if (!mon.length) return <div className="card"><p className="state">No batch data yet. Monitoring appears after the first batch is scored.</p></div>;
+
+  const days = mon.map((d) => d.day);
+  const last = mon.at(-1);
+  const lastPsi = psi.at(-1);
+  const features = psi.length ? Object.keys(psi[0].psi) : [];
+  const pick = (k) => mon.map((d) => d[k]);
+  const psiMax = Math.max(0.3, ...psi.map((d) => d.max_psi)) * 1.1;
+  const cards = [
+    ["Latest day", shortDay(last.day), `${last.scored.toLocaleString()} scored`],
+    ["Approval rate", pct(last.approval_rate, 1), "latest batch"],
+    ["ROC AUC", last.roc_auc == null ? "–" : last.roc_auc.toFixed(3), last.roc_auc == null ? "no outcomes yet" : `${last.with_outcome} with outcome`],
+    ["Max PSI", lastPsi ? lastPsi.max_psi.toFixed(3) : "–", lastPsi ? lastPsi.status : ""],
+  ];
+
+  return (
+    <>
+      <div className="page-top"><div className="tiles">
+        {cards.map(([label, value, note]) => (
+          <div className="tile" key={label}>
+            <span className="tile-label">{label}</span>
+            <strong className="tile-num">{value}</strong>
+            <span className="tile-note">{note}</span>
+          </div>
+        ))}
+      </div></div>
+
+      <div className="mon-grid">
+        <section className="card" aria-labelledby="m1">
+          <h2 id="m1">Rates by day</h2>
+          <p className="sub">Approval, default and bad rate among approved</p>
+          <LineChart days={days} domain={[0, 1]} fmt={(v) => pct(v, 0)} label="Approval, default and bad rates by day" series={[
+            { name: "Approval rate", color: "#0a6a3c", values: pick("approval_rate") },
+            { name: "Default rate", color: "#b3261e", values: pick("default_rate") },
+            { name: "Bad rate (approved)", color: "#c27a14", values: pick("bad_rate_approved") },
+          ]} />
+        </section>
+
+        <section className="card" aria-labelledby="m2">
+          <h2 id="m2">Model quality</h2>
+          <p className="sub">ROC AUC on applications with known outcome</p>
+          <LineChart days={days} domain={[0.5, 1]} fmt={(v) => v.toFixed(2)} label="ROC AUC by day" series={[
+            { name: "ROC AUC", color: "#1a1a19", values: pick("roc_auc") },
+          ]} />
+        </section>
+
+        <section className="card" aria-labelledby="m3">
+          <h2 id="m3">Average default probability</h2>
+          <p className="sub">Mean PD of each daily batch</p>
+          <LineChart days={days} domain={[0, Math.max(0.1, ...mon.map((d) => d.avg_pd)) * 1.2]} fmt={(v) => pct(v, 1)} label="Average PD by day" series={[
+            { name: "Avg PD", color: "#1a1a19", values: pick("avg_pd") },
+          ]} />
+        </section>
+
+        <section className="card" aria-labelledby="m4">
+          <h2 id="m4">Feature drift (PSI)</h2>
+          <p className="sub">Worst feature per day. Under 0.1 stable, over 0.25 alert</p>
+          <LineChart days={psi.map((d) => d.day)} domain={[0, psiMax]} fmt={(v) => v.toFixed(2)} label="Maximum PSI by day"
+            refs={[{ value: 0.1, label: "0.10" }, { value: 0.25, label: "0.25" }]}
+            series={[{ name: "Max PSI", color: "#b3261e", values: psi.map((d) => d.max_psi) }]} />
+        </section>
+      </div>
+
+      <section className="card psi-card" aria-labelledby="m5">
+        <h2 id="m5">PSI by feature</h2>
+        <div className="table-wrap">
+          <table>
+            <caption className="sr">PSI per feature and day</caption>
+            <thead>
+              <tr><th>Feature</th>{psi.map((d) => <th key={d.day} className="num">{shortDay(d.day)}</th>)}</tr>
+            </thead>
+            <tbody>
+              {features.map((f) => (
+                <tr key={f}>
+                  <td className="mute">{f.replace(/_/g, " ")}</td>
+                  {psi.map((d) => {
+                    const v = d.psi[f];
+                    return <td key={d.day} className={`num psi-cell ${v >= 0.25 ? "bad" : v >= 0.1 ? "warn" : ""}`}>{v.toFixed(3)}</td>;
+                  })}
+                </tr>
+              ))}
+              <tr>
+                <td className="strong">Status</td>
+                {psi.map((d) => <td key={d.day} className="num"><span className={`pill ${PSI_COLOR[d.status]}`}>{d.status}</span></td>)}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
+
 /* ---------------- App ---------------- */
 export default function App() {
   const [info, setInfo] = useState(null);
@@ -345,21 +522,24 @@ export default function App() {
   const [stats, setStats] = useState(null);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [page, setPage] = useState(() => (location.hash === "#/decisions" ? "decisions" : "score"));
+  const [source, setSource] = useState("web");
+  const [page, setPage] = useState(() => pageOf());
 
   useEffect(() => {
-    const on = () => { setPage(location.hash === "#/decisions" ? "decisions" : "score"); window.scrollTo(0, 0); };
+    const on = () => { setPage(pageOf()); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
 
   useEffect(() => { getModelInfo().then(setInfo).catch((e) => setInfoErr(e.message)); }, []);
 
+  // score page counts web applications; decisions page follows the switch
+  const view = page === "decisions" ? source : "web";
   const load = useCallback(() => {
-    getApplications().then(setApps).catch(() => setApps(null));
-    getStats().then(setStats).catch(() => setStats(null));
-  }, []);
-  useEffect(() => { load(); }, [load]);
+    getApplications(view).then(setApps).catch(() => setApps(null));
+    getStats(view).then(setStats).catch(() => setStats(null));
+  }, [view]);
+  useEffect(() => { setApps(null); setStats(null); load(); }, [load]);
 
   const onResult = (r) => { setResult(r); load(); };
 
@@ -370,6 +550,7 @@ export default function App() {
         <nav className="nav-links" aria-label="Sections">
           <a href="#/" aria-current={page === "score" ? "page" : undefined}>New application</a>
           <a href="#/decisions" aria-current={page === "decisions" ? "page" : undefined}>Recent decisions</a>
+          <a href="#/monitoring" aria-current={page === "monitoring" ? "page" : undefined}>Monitoring</a>
         </nav>
         <span className={`status ${infoErr ? "down" : info ? "up" : ""}`}><i />{infoErr ? "API offline" : info ? "API online" : "Connecting"}</span>
       </header>
@@ -381,15 +562,17 @@ export default function App() {
             <div className="overlap">
               <ScoreForm onResult={onResult} onBusy={setBusy} />
               <div className="side">
-                <Tiles apps={apps} />
+                <Tiles stats={stats} loading={stats == null} />
                 <ModelCard info={info} error={infoErr} />
               </div>
             </div>
           </>
+        ) : page === "monitoring" ? (
+          <MonitoringPage />
         ) : (
           <>
-            <div className="page-top"><Tiles apps={apps} /></div>
-            <Dashboard apps={apps} stats={stats} threshold={info?.threshold} />
+            <div className="page-top"><Tiles stats={stats} loading={stats == null} /></div>
+            <Dashboard apps={apps} stats={stats} threshold={info?.threshold} source={source} setSource={setSource} />
           </>
         )}
       </main>

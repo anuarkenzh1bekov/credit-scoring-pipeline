@@ -23,3 +23,16 @@ class ScoringModel:
             "threshold": self.threshold,
             "model_version": self.version,
         }
+
+    def predict_batch(self, rows: List[dict]) -> list[dict]:
+        df = pd.DataFrame(rows)[self.features].astype(float)
+        probas = self.model.predict_proba(df)[:, 1]
+        return [
+            {
+                "probability_of_default": round(float(p), 4),
+                "decision": "reject" if p >= self.threshold else "approve",
+                "threshold": self.threshold,
+                "model_version": self.version,
+            }
+            for p in probas
+        ]

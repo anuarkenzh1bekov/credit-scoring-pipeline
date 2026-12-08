@@ -168,3 +168,27 @@ main { animation: rise 0.3s var(--ease) both; }
   .hero { padding: 40px 20px; }
 }
 .result-label { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+
+/* source switch + monitoring */
+.head-tools { display: flex; gap: 12px; flex-wrap: wrap; }
+.mon-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; }
+.mon-grid .card { display: grid; align-content: start; }
+.chart { margin-top: 16px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart .grid { stroke: var(--line); }
+.chart .ref { stroke: var(--faint); stroke-dasharray: 4 4; }
+.chart .cursor { stroke: var(--faint); }
+.chart .axis { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.chart .line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: currentColor; stroke: var(--surface); stroke-width: 1.5; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; }
+.legend b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.legend-day { margin-left: auto; color: var(--faint); }
+.psi-card { margin-top: 24px; }
+.psi-card .table-wrap { margin-top: 8px; }
+.psi-cell.warn { background: #fbf1dc; color: #7a4d00; }
+.psi-cell.bad { background: var(--bad-bg); color: var(--bad-ink); }
+.pill.warn { background: #fbf1dc; color: #7a4d00; }
+@media (max-width: 980px) { .mon-grid { grid-template-columns: 1fr; } }
