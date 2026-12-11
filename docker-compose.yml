@@ -24,11 +24,13 @@ services:
       DATABASE_URL: postgresql+psycopg://scoring:scoring@postgres:5432/scoring
     ports:
       - "8000:8000"
+    volumes:
+      - ./models:/app/models
+      - ./data:/app/data:ro
     depends_on:
       postgres:
         condition: service_healthy
     restart: unless-stopped
-
   web:
     build:
       context: ./web

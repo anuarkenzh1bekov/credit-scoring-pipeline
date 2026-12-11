@@ -1,13 +1,24 @@
+import json
 from pathlib import Path
+
 import joblib
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-MODEL_PATH = ROOT / "models" / "model_v1.joblib"
+MODELS_DIR = ROOT / "models"
+
+
+def current_version() -> str:
+    path = MODELS_DIR / "current.json"
+    if path.exists():
+        return json.loads(path.read_text())["version"]
+    return "v1"
+
 
 class ScoringModel:
-    def __init__(self, path: Path = MODEL_PATH):
-        artifact = joblib.load(path)
+    def __init__(self, version: str | None = None):
+        version = version or current_version()
+        artifact = joblib.load(MODELS_DIR / f"model_{version}.joblib")
         self.model = artifact["model"]
         self.threshold = artifact["threshold"]
         self.features = artifact["features"]

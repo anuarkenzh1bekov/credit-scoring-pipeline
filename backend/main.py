@@ -4,7 +4,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from sklearn.metrics import roc_auc_score
 from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
-from src.scoring.psi import load_reference, psi
 
 from backend.db import Base, engine, get_db
 from backend.models import ApplicationRecord
@@ -22,6 +21,8 @@ from backend.schemas import (
     StatsOut,
 )
 from src.scoring.model import ScoringModel
+from src.scoring.psi import load_reference, psi
+from src.scoring.train import DB_TO_FEATURE, retrain
 
 Base.metadata.create_all(bind=engine)
 
@@ -40,7 +41,7 @@ app.add_middleware(
 )
 
 model = ScoringModel()
-reference = load_reference()
+reference = load_reference(model.version)
 
 @app.get("/health")
 def health():
@@ -230,3 +231,27 @@ def monitoring_psi(db: Session = Depends(get_db)):
         report.append(PsiDay(day=day, n=len(g), psi=values, max_psi=worst, status=status))
 
     return report
+
+@app.post("/model/retrain")
+def retrain_model(holdout_days: int = 2, min_gain: float = 0.005, db: Session = Depends(get_db)):
+    global model, reference
+
+    columns = list(DB_TO_FEATURE)
+    rows = db.execute(
+        select(
+            ApplicationRecord.application_date,
+            ApplicationRecord.defaulted,
+            *[getattr(ApplicationRecord, c) for c in columns],
+        )
+        .where(ApplicationRecord.source == "batch")
+        .where(ApplicationRecord.defaulted.is_not(None))
+    ).all()
+
+    labeled = pd.DataFrame(rows, columns=["day", "defaulted", *columns])
+    result = retrain(labeled, model, holdout_days, min_gain)
+
+    if result["status"] == "promoted":
+        model = ScoringModel()
+        reference = load_reference(model.version)
+
+    return result

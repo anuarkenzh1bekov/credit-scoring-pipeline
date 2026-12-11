@@ -4,12 +4,39 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-REFERENCE_PATH = ROOT / "models" / "reference.json"
+MODELS_DIR = ROOT / "models"
 EPS = 1e-4
 
+REFERENCE_FEATURES = {
+    "revolving_utilization": "RevolvingUtilizationOfUnsecuredLines",
+    "age": "age",
+    "debt_ratio": "DebtRatio",
+    "monthly_income": "MonthlyIncome",
+    "probability_of_default": "probability_of_default",
+}
 
-def load_reference() -> dict:
-    return json.loads(REFERENCE_PATH.read_text())
+
+def build(values, n_bins=10) -> dict:
+    present = values.dropna()
+    edges = np.unique(np.quantile(present, np.linspace(0, 1, n_bins + 1)[1:-1]))
+    counts = np.bincount(np.searchsorted(edges, present, side="right"), minlength=len(edges) + 1)
+    return {
+        "edges": edges.tolist(),
+        "expected": (counts / len(values)).tolist(),
+        "missing": float(values.isna().mean()),
+    }
+
+
+def build_reference(df) -> dict:
+    return {name: build(df[col]) for name, col in REFERENCE_FEATURES.items()}
+
+
+def save_reference(reference: dict, version: str) -> None:
+    (MODELS_DIR / f"reference_{version}.json").write_text(json.dumps(reference, indent=2))
+
+
+def load_reference(version: str) -> dict:
+    return json.loads((MODELS_DIR / f"reference_{version}.json").read_text())
 
 
 def psi(values, ref: dict) -> float:
