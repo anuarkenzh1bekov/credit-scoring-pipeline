@@ -1,6 +1,6 @@
 # credit-scoring-pipeline
 
-![Pipeline animation](assets/pipeline.gif)
+![Dashboard demo](assets/dashboard-demo.gif)
 
 A pet project where I wanted to see what happens to a credit model after the notebook is finished. Training it was the easy part. The interesting questions came later: how do you score new applicants every day, find out the model has gone stale, and replace it without breaking anything?
 
